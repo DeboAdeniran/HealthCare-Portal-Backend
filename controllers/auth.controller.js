@@ -1,9 +1,13 @@
-const User = require('../models/User');
-const Patient = require('../models/Patient');
-const Doctor = require('../models/Doctor');
-const crypto = require('crypto');
-const { sendEmail, templates } = require('../utils/emailService');
-const { sendTokenResponse, generateToken, verifyRefreshToken } = require('../utils/tokenService');
+const User = require("../models/User");
+const Patient = require("../models/Patient");
+const Doctor = require("../models/Doctor");
+const crypto = require("crypto");
+const { sendEmail, templates } = require("../utils/emailService");
+const {
+  sendTokenResponse,
+  generateToken,
+  verifyRefreshToken,
+} = require("../utils/tokenService");
 
 // @desc    Register user
 // @route   POST /api/auth/register
@@ -17,7 +21,7 @@ exports.register = async (req, res, next) => {
     if (existingUser) {
       return res.status(400).json({
         success: false,
-        message: 'Email already registered'
+        message: "Email already registered",
       });
     }
 
@@ -26,18 +30,18 @@ exports.register = async (req, res, next) => {
       fullName,
       email,
       password,
-      role
+      role,
     });
 
     // Create role-specific profile
-    if (role === 'patient') {
+    if (role === "patient") {
       await Patient.create({ user: user._id });
-    } else if (role === 'doctor') {
+    } else if (role === "doctor") {
       // For doctors, we need additional info, so create a basic profile
       await Doctor.create({
         user: user._id,
-        specialty: 'General Practitioner', // Default, should be updated later
-        licenseNumber: 'PENDING' // Should be updated during profile completion
+        specialty: "General Practitioner", // Default, should be updated later
+        licenseNumber: `PENDING-${user._id}`, // Should be updated during profile completion
       });
     }
 
@@ -46,10 +50,10 @@ exports.register = async (req, res, next) => {
       const emailTemplate = templates.welcome(user.fullName);
       await sendEmail({
         email: user.email,
-        ...emailTemplate
+        ...emailTemplate,
       });
     } catch (emailError) {
-      console.error('Welcome email failed:', emailError);
+      console.error("Welcome email failed:", emailError);
       // Don't fail registration if email fails
     }
 
@@ -71,17 +75,17 @@ exports.login = async (req, res, next) => {
     if (!email || !password) {
       return res.status(400).json({
         success: false,
-        message: 'Please provide email and password'
+        message: "Please provide email and password",
       });
     }
 
     // Find user with password field
-    const user = await User.findOne({ email }).select('+password');
+    const user = await User.findOne({ email }).select("+password");
 
     if (!user) {
       return res.status(401).json({
         success: false,
-        message: 'Invalid credentials'
+        message: "Invalid credentials",
       });
     }
 
@@ -91,7 +95,7 @@ exports.login = async (req, res, next) => {
     if (!isMatch) {
       return res.status(401).json({
         success: false,
-        message: 'Invalid credentials'
+        message: "Invalid credentials",
       });
     }
 
@@ -99,7 +103,7 @@ exports.login = async (req, res, next) => {
     if (!user.isActive) {
       return res.status(401).json({
         success: false,
-        message: 'Your account has been deactivated'
+        message: "Your account has been deactivated",
       });
     }
 
@@ -121,17 +125,17 @@ exports.logout = async (req, res, next) => {
   try {
     res
       .status(200)
-      .cookie('token', 'none', {
+      .cookie("token", "none", {
         expires: new Date(Date.now() + 10 * 1000),
-        httpOnly: true
+        httpOnly: true,
       })
-      .cookie('refreshToken', 'none', {
+      .cookie("refreshToken", "none", {
         expires: new Date(Date.now() + 10 * 1000),
-        httpOnly: true
+        httpOnly: true,
       })
       .json({
         success: true,
-        message: 'Logged out successfully'
+        message: "Logged out successfully",
       });
   } catch (error) {
     next(error);
@@ -146,20 +150,22 @@ exports.getMe = async (req, res, next) => {
     const user = await User.findById(req.user.id);
 
     let profile = null;
-    if (user.role === 'patient') {
-      profile = await Patient.findOne({ user: user._id })
-        .populate('connectedDoctors.doctor');
-    } else if (user.role === 'doctor') {
-      profile = await Doctor.findOne({ user: user._id })
-        .populate('patients.patient');
+    if (user.role === "patient") {
+      profile = await Patient.findOne({ user: user._id }).populate(
+        "connectedDoctors.doctor",
+      );
+    } else if (user.role === "doctor") {
+      profile = await Doctor.findOne({ user: user._id }).populate(
+        "patients.patient",
+      );
     }
 
     res.status(200).json({
       success: true,
       data: {
         user,
-        profile
-      }
+        profile,
+      },
     });
   } catch (error) {
     next(error);
@@ -176,7 +182,7 @@ exports.refreshToken = async (req, res, next) => {
     if (!refreshToken) {
       return res.status(401).json({
         success: false,
-        message: 'Refresh token required'
+        message: "Refresh token required",
       });
     }
 
@@ -186,7 +192,7 @@ exports.refreshToken = async (req, res, next) => {
     if (!decoded) {
       return res.status(401).json({
         success: false,
-        message: 'Invalid refresh token'
+        message: "Invalid refresh token",
       });
     }
 
@@ -196,7 +202,7 @@ exports.refreshToken = async (req, res, next) => {
     if (!user) {
       return res.status(401).json({
         success: false,
-        message: 'User not found'
+        message: "User not found",
       });
     }
 
@@ -219,19 +225,19 @@ exports.forgotPassword = async (req, res, next) => {
     if (!user) {
       return res.status(404).json({
         success: false,
-        message: 'No user found with that email'
+        message: "No user found with that email",
       });
     }
 
     // Generate reset token
-    const resetToken = crypto.randomBytes(32).toString('hex');
-    
+    const resetToken = crypto.randomBytes(32).toString("hex");
+
     // Hash token and set to user
     user.passwordResetToken = crypto
-      .createHash('sha256')
+      .createHash("sha256")
       .update(resetToken)
-      .digest('hex');
-    
+      .digest("hex");
+
     user.passwordResetExpires = Date.now() + 60 * 60 * 1000; // 1 hour
 
     await user.save({ validateBeforeSave: false });
@@ -243,12 +249,12 @@ exports.forgotPassword = async (req, res, next) => {
       const emailTemplate = templates.passwordReset(user.fullName, resetUrl);
       await sendEmail({
         email: user.email,
-        ...emailTemplate
+        ...emailTemplate,
       });
 
       res.status(200).json({
         success: true,
-        message: 'Password reset email sent'
+        message: "Password reset email sent",
       });
     } catch (emailError) {
       user.passwordResetToken = undefined;
@@ -257,7 +263,7 @@ exports.forgotPassword = async (req, res, next) => {
 
       return res.status(500).json({
         success: false,
-        message: 'Email could not be sent'
+        message: "Email could not be sent",
       });
     }
   } catch (error) {
@@ -272,19 +278,19 @@ exports.resetPassword = async (req, res, next) => {
   try {
     // Hash the token from URL
     const passwordResetToken = crypto
-      .createHash('sha256')
+      .createHash("sha256")
       .update(req.params.resetToken)
-      .digest('hex');
+      .digest("hex");
 
     const user = await User.findOne({
       passwordResetToken,
-      passwordResetExpires: { $gt: Date.now() }
+      passwordResetExpires: { $gt: Date.now() },
     });
 
     if (!user) {
       return res.status(400).json({
         success: false,
-        message: 'Invalid or expired reset token'
+        message: "Invalid or expired reset token",
       });
     }
 
@@ -305,7 +311,7 @@ exports.resetPassword = async (req, res, next) => {
 // @access  Private
 exports.updatePassword = async (req, res, next) => {
   try {
-    const user = await User.findById(req.user.id).select('+password');
+    const user = await User.findById(req.user.id).select("+password");
 
     // Check current password
     const isMatch = await user.matchPassword(req.body.currentPassword);
@@ -313,7 +319,7 @@ exports.updatePassword = async (req, res, next) => {
     if (!isMatch) {
       return res.status(401).json({
         success: false,
-        message: 'Current password is incorrect'
+        message: "Current password is incorrect",
       });
     }
 
