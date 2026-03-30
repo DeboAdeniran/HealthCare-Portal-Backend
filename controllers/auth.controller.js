@@ -12,11 +12,62 @@ const {
 // @desc    Register user
 // @route   POST /api/auth/register
 // @access  Public
+// exports.register = async (req, res, next) => {
+//   try {
+//     const { fullName, email, password, role } = req.body;
+
+//     // Check if user already exists
+//     const existingUser = await User.findOne({ email });
+//     if (existingUser) {
+//       return res.status(400).json({
+//         success: false,
+//         message: "Email already registered",
+//       });
+//     }
+
+//     // Create user
+//     const user = await User.create({
+//       fullName,
+//       email,
+//       password,
+//       role,
+//     });
+
+//     // Create role-specific profile
+//     if (role === "patient") {
+//       await Patient.create({ user: user._id });
+//     } else if (role === "doctor") {
+//       // For doctors, we need additional info, so create a basic profile
+//       await Doctor.create({
+//         user: user._id,
+//         specialty: "General Practitioner", // Default, should be updated later
+//         licenseNumber: `PENDING-${user._id}`, // Should be updated during profile completion
+//       });
+//     }
+
+//     // Send welcome email
+//     try {
+//       const emailTemplate = templates.welcome(user.fullName);
+//       await sendEmail({
+//         email: user.email,
+//         ...emailTemplate,
+//       });
+//     } catch (emailError) {
+//       console.error("Welcome email failed:", emailError);
+//       // Don't fail registration if email fails
+//     }
+
+//     // Send token response
+//     sendTokenResponse(user, 201, res);
+//   } catch (error) {
+//     next(error);
+//   }
+// };
+
 exports.register = async (req, res, next) => {
   try {
     const { fullName, email, password, role } = req.body;
 
-    // Check if user already exists
     const existingUser = await User.findOne({ email });
     if (existingUser) {
       return res.status(400).json({
@@ -25,7 +76,6 @@ exports.register = async (req, res, next) => {
       });
     }
 
-    // Create user
     const user = await User.create({
       fullName,
       email,
@@ -33,31 +83,23 @@ exports.register = async (req, res, next) => {
       role,
     });
 
-    // Create role-specific profile
     if (role === "patient") {
       await Patient.create({ user: user._id });
     } else if (role === "doctor") {
-      // For doctors, we need additional info, so create a basic profile
       await Doctor.create({
         user: user._id,
-        specialty: "General Practitioner", // Default, should be updated later
-        licenseNumber: `PENDING-${user._id}`, // Should be updated during profile completion
+        specialty: "General Practitioner",
+        licenseNumber: `PENDING-${user._id}`,
       });
     }
 
-    // Send welcome email
-    try {
-      const emailTemplate = templates.welcome(user.fullName);
-      await sendEmail({
-        email: user.email,
-        ...emailTemplate,
-      });
-    } catch (emailError) {
-      console.error("Welcome email failed:", emailError);
-      // Don't fail registration if email fails
-    }
+    // Fire and forget — no longer blocking registration
+    sendEmail({
+      email: user.email,
+      ...templates.welcome(user.fullName),
+    }).catch((err) => console.error("Welcome email failed:", err));
 
-    // Send token response
+    // This now runs immediately without waiting for the email
     sendTokenResponse(user, 201, res);
   } catch (error) {
     next(error);
